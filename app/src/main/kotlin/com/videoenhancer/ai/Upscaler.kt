@@ -13,23 +13,38 @@ import java.nio.FloatBuffer
  * The frame is processed in fixed 128x128 tiles with an 8px margin so that
  * memory stays low and a fixed-input-size model also works.
  */
-class Upscaler(ctx: Context) : AutoCloseable {
+class Upscaler(ctx: Context, useNnapi: Boolean = false) : AutoCloseable {
     private val env = OrtEnvironment.getEnvironment()
     private val session: OrtSession
     private val inName: String
 
     companion object {
-        const val T = 128        // tile input size
         const val MARGIN = 8     // overlap margin dropped from each side
-        const val CORE = T - 2 * MARGIN
     }
+
+    private var T = 128          // tile size (read from the model if fixed)
+    private var CORE = T - 2 * MARGIN
 
     init {
         val bytes = ctx.assets.open("model.onnx").use { it.readBytes() }
-        val opts = OrtSession.SessionOptions()
-        opts.setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(2, 6))
-        session = env.createSession(bytes, opts)
+        fun cpuOpts() = OrtSession.SessionOptions().apply {
+            setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(2, 8))
+        }
+        var s: OrtSession? = null
+        if (useNnapi) {
+            try {
+                val o = OrtSession.SessionOptions()
+                o.addNnapi()
+                s = env.createSession(bytes, o)
+            } catch (e: Throwable) {
+                s = null
+            }
+        }
+        session = s ?: env.createSession(bytes, cpuOpts())
         inName = session.inputNames.iterator().next()
+        val shp = (session.inputInfo[inName]!!.info as TensorInfo).shape
+        T = if (shp.size == 4 && shp[2] > 0) shp[2].toInt() else 192
+        CORE = T - 2 * MARGIN
     }
 
     /** Returns the upscaled bitmap (model scale, normally 4x). */

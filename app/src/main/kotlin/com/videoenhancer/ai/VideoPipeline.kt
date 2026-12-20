@@ -106,7 +106,11 @@ class VideoPipeline(private val ctx: Context) {
                 if (frame == null) continue
                 last = frame
 
-                val up = upscaler.upscale(frame, cancelled) ?: throw Cancelled()
+                val tw = Math.ceil(outW / 4.0).toInt().coerceAtLeast(16)
+                val th = Math.ceil(outH / 4.0).toInt().coerceAtLeast(16)
+                val feed = if (tw < frame.width && th < frame.height)
+                    Bitmap.createScaledBitmap(frame, tw, th, true) else frame
+                val up = upscaler.upscale(feed, cancelled) ?: throw Cancelled()
                 val fit = Bitmap.createScaledBitmap(up, outW, outH, true)
                 if (up !== fit) up.recycle()
 

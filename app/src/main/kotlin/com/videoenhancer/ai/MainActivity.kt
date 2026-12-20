@@ -17,6 +17,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -41,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var btnCancel: Button
     private lateinit var spRes: Spinner
     private lateinit var spFps: Spinner
+    private lateinit var cbNnapi: CheckBox
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -88,9 +90,15 @@ class MainActivity : Activity() {
 
         root.addView(text("٣) عدد الإطارات في الثانية للمعالجة (أقل = أسرع)"))
         spFps = Spinner(this)
-        spFps.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("10", "15", "24"))
-        spFps.setSelection(1)
+        spFps.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("5", "8", "10", "15", "24"))
+        spFps.setSelection(2)
         root.addView(spFps)
+
+        cbNnapi = CheckBox(this).apply {
+            text = "تسريع بمعالج الذكاء الاصطناعي NNAPI (تجريبي — إن لم يتحسن الأداء أو ظهر خطأ ألغِ التحديد)"
+            setTextColor(Color.parseColor("#EEF0FA")); textSize = 13f
+        }
+        root.addView(cbNnapi)
 
         btnStart = button("ابدأ التحسين", "#37D6A6").apply { setTextColor(Color.parseColor("#06281E")) }
         btnCancel = button("إيقاف", "#FF6B6B").apply { visibility = View.GONE }
@@ -179,10 +187,11 @@ class MainActivity : Activity() {
         val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "videoenhancer:work")
         wl.acquire(6 * 60 * 60 * 1000L)
 
+        val useNnapi = cbNnapi.isChecked
         Thread {
             val tmp = File(cacheDir, "out.mp4")
             try {
-                Upscaler(this).use { up ->
+                Upscaler(this, useNnapi).use { up ->
                     VideoPipeline(this).run(old, tmp, outW, outH, fps, up,
                         onProgress = { done, total, spf ->
                             val left = ((total - done) * spf).toInt()
